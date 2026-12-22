@@ -20,26 +20,22 @@ jobs:
       - name: Install Buildozer & System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake gperf bison flex gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake wget
           pip install --upgrade pip
           pip install buildozer cython==0.29.36 virtualenv
 
-      - name: Cross-Compile Icarus Verilog Static ARM64
+      - name: Fetch Prebuilt ARM64 Icarus Verilog Binaries
         run: |
-          REPO_HOST="github.com"
-          REPO_PATH="steveicarus/iverilog.git"
-          git clone --depth 1 --branch v12_0 "https://${REPO_HOST}/${REPO_PATH}" iverilog_src
-          cd iverilog_src
-          sh autoconf.sh
-          ./configure --host=aarch64-linux-gnu --prefix=$PWD/out LDFLAGS="-static" ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes
-          make -j4
-          make install
+          mkdir -p arm64_pkg libs/arm64-v8a
+          cd arm64_pkg
+          PORTS_HOST="https://ubuntu.com"
+          PKG_PATH="ubuntu-ports/pool/universe/i/iverilog/iverilog_11.0-1.1build1_arm64.deb"
+          wget -q "http://${PORTS_HOST}/${PKG_PATH}" -O iverilog.deb
+          dpkg-deb -x iverilog.deb extracted/
+          cp extracted/usr/bin/iverilog ../libs/arm64-v8a/libiverilog.so
+          cp extracted/usr/bin/vvp ../libs/arm64-v8a/libvvp.so
           cd ..
-
-          mkdir -p libs/arm64-v8a
-          cp iverilog_src/out/bin/iverilog libs/arm64-v8a/libiverilog.so
-          cp iverilog_src/out/bin/vvp libs/arm64-v8a/libvvp.so
-          rm -rf iverilog_src
+          rm -rf arm64_pkg
 
       - name: Generate Android Wrapper & Buildozer Config
         run: |
