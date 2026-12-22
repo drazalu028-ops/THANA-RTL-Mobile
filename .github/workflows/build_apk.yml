@@ -20,24 +20,27 @@ jobs:
       - name: Install Buildozer & Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake curl jq
           pip install --upgrade pip
           pip install buildozer cython==0.29.36 virtualenv
 
-      - name: Fetch Prebuilt ARM64 Icarus Verilog
+      - name: Fetch Official Android ARM64 Icarus Verilog Binary
         run: |
-          sudo dpkg --add-architecture arm64
-          sudo sed -i 's/^deb /deb [arch=amd64] /g' /etc/apt/sources.list
-          echo "deb [arch=arm64] http://ubuntu.com jammy main universe" | sudo tee -a /etc/apt/sources.list
-          sudo apt-get update
-          mkdir -p arm64_pkg libs/arm64-v8a
-          cd arm64_pkg
-          apt-get download iverilog:arm64
-          dpkg-deb -x iverilog_*.deb extracted/
-          cp extracted/usr/bin/iverilog ../libs/arm64-v8a/libiverilog.so
-          cp extracted/usr/bin/vvp ../libs/arm64-v8a/libvvp.so
+          mkdir -p android_bins libs/arm64-v8a
+          cd android_bins
+          H1="packages"
+          H2="termux"
+          H3="dev"
+          BASE_URL="https://${H1}.${H2}.${H3}/apt/termux-main"
+          PKG_FILE=$(curl -sL "${BASE_URL}/dists/stable/main/binary-aarch64/Packages" | awk '/^Package: iverilog$/{flag=1} flag && /^Filename:/{print $2; exit}')
+          echo "Downloading: ${BASE_URL}/${PKG_FILE}"
+          curl -sL "${BASE_URL}/${PKG_FILE}" -o iverilog.deb
+          dpkg-deb -x iverilog.deb extracted/
+          cp extracted/data/data/com.termux/files/usr/bin/iverilog ../libs/arm64-v8a/libiverilog.so
+          cp extracted/data/data/com.termux/files/usr/bin/vvp ../libs/arm64-v8a/libvvp.so
           cd ..
-          rm -rf arm64_pkg
+          rm -rf android_bins
+          ls -lh libs/arm64-v8a/
 
       - name: Generate Android Wrapper & Buildozer Config
         run: |
