@@ -1,0 +1,134 @@
+name: Build THANA-RTL Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Buildozer & System Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake gperf bison flex
+          pip install --upgrade pip
+          pip install buildozer cython==0.29.36 virtualenv
+
+      - name: Cross-Compile Icarus Verilog for Android ARM64
+        run: |
+          wget https://google.com -q
+          unzip -q android-ndk-r25b-linux.zip
+          export NDK=$PWD/android-ndk-r25b
+          export TOOLCHAIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64
+          export TARGET=aarch64-linux-android
+          export API=24
+          export AR=$TOOLCHAIN/bin/llvm-ar
+          export CC=$TOOLCHAIN/bin/$TARGET$API-clang
+          export CXX=$TOOLCHAIN/bin/$TARGET$API-clang++
+          export LD=$TOOLCHAIN/bin/ld
+          export RANLIB=$TOOLCHAIN/bin/llvm-ranlib
+          export STRIP=$TOOLCHAIN/bin/llvm-strip
+
+          git clone --depth 1 --branch v12_0 https://github.com
+          cd iverilog
+          sh autoconf.sh
+          ./configure --host=$TARGET --prefix=$PWD/install_arm64 ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes
+          make -j4
+          make install
+          cd ..
+
+          mkdir -p libs/arm64-v8a
+          cp iverilog/install_arm64/bin/iverilog libs/arm64-v8a/libiverilog.so
+          cp iverilog/install_arm64/bin/vvp libs/arm64-v8a/libvvp.so
+
+      - name: Generate Android Wrapper & Buildozer Config
+        run: |
+          cat << 'EOF' > android_main.py
+          import threading
+          from kivy.app import App
+          from kivy.uix.label import Label
+          from kivy.clock import Clock
+          from main import start_server
+
+          try:
+              from jnius import autoclass
+              from android.runnable import run_on_ui_thread
+              ANDROID = True
+          except ImportError:
+              ANDROID = False
+
+          class ThanaMobileApp(App):
+              def build(self):
+                  threading.Thread(target=start_server, daemon=True).start()
+                  if ANDROID:
+                      Clock.schedule_once(self.open_webview, 1.5)
+                      return Label(text="Starting THANA-RTL Engine...")
+                  return Label(text="Running at http://127.0.0.1:8080")
+
+              def open_webview(self, dt):
+                  if not ANDROID:
+                      return
+                  @run_on_ui_thread
+                  def _create_webview():
+                      PythonActivity = autoclass('org.kivy.android.PythonActivity')
+                      WebView = autoclass('android.webkit.WebView')
+                      WebViewClient = autoclass('android.webkit.WebViewClient')
+                      activity = PythonActivity.mActivity
+                      webview = WebView(activity)
+                      settings = webview.getSettings()
+                      settings.setJavaScriptEnabled(True)
+                      settings.setDomStorageEnabled(True)
+                      webview.setWebViewClient(WebViewClient())
+                      activity.setContentView(webview)
+                      webview.loadUrl('http://127.0.0.1:8080')
+                  _create_webview()
+
+          if __name__ == '__main__':
+              ThanaMobileApp().run()
+          EOF
+
+          mv main.py server_core.py
+          sed -i 's/from main import start_server/from server_core import start_server/' android_main.py
+          mv android_main.py main.py
+
+          cat << 'EOF' > buildozer.spec
+          [app]
+          title = THANA-RTL Verifier
+          package.name = thanartl
+          package.domain = org.thana
+          source.dir = .
+          source.include_exts = py,png,jpg,kv,atlas,v,so
+          version = 1.0
+          requirements = python3,kivy,flask,numpy,pyjnius
+          orientation = portrait
+          android.permissions = INTERNET
+          android.api = 33
+          android.minapi = 24
+          android.ndk = 25b
+          android.archs = arm64-v8a
+          android.add_libs_arm64_v8a = libs/arm64-v8a/*.so
+          android.allow_backup = True
+          [buildozer]
+          log_level = 2
+          warn_on_root = 0
+          EOF
+
+      - name: Build Android APK
+        run: |
+          yes | buildozer -v android debug
+
+      - name: Upload THANA-RTL APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: THANA-RTL-Mobile-APK
+          path: bin/*.apk
