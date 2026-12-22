@@ -1,9 +1,7 @@
 import os
+import random
 import subprocess
-import threading
-import time
-import numpy as np
-from flask import Flask, render_template_string, jsonify, request
+from flask import Flask, render_template_string, jsonify
 
 app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -46,16 +44,17 @@ def parse_vcd_toggles(vcd_path):
 
 class LightweightRLVerifier:
     def __init__(self):
-        self.q_table = np.zeros((4, 4))
+        self.q_table = [[0.0 for _ in range(4)] for _ in range(4)]
         self.alpha = 0.3
         self.gamma = 0.8
         self.epsilon = 0.25
         self.state = 0
 
     def choose_action(self):
-        if np.random.rand() < self.epsilon:
-            return np.random.randint(0, 4)
-        return int(np.argmax(self.q_table[self.state]))
+        if random.random() < self.epsilon:
+            return random.randint(0, 3)
+        row = self.q_table[self.state]
+        return row.index(max(row))
 
     def generate_vectors(self, action):
         if action == 0:
@@ -65,11 +64,11 @@ class LightweightRLVerifier:
         elif action == 2:
             return [(10, 5, 0), (5, 10, 1), (12, 3, 0)]
         else:
-            return [(int(np.random.randint(0, 16)), int(np.random.randint(0, 16)), int(np.random.randint(0, 2))) for _ in range(3)]
+            return [(random.randint(0, 15), random.randint(0, 15), random.randint(0, 1)) for _ in range(3)]
 
     def update(self, action, reward, next_state):
-        best_next = np.max(self.q_table[next_state])
-        self.q_table[self.state, action] += self.alpha * (reward + self.gamma * best_next - self.q_table[self.state, action])
+        best_next = max(self.q_table[next_state])
+        self.q_table[self.state][action] += self.alpha * (reward + self.gamma * best_next - self.q_table[self.state][action])
         self.state = next_state
 
 rl_agent = LightweightRLVerifier()
@@ -137,8 +136,8 @@ endmodule
 
             sim = subprocess.run([VVP_BIN, vvp_out], capture_output=True, text=True)
             out_lines = sim.stdout.strip().splitlines()
-        except FileNotFoundError:
-            return {"status": "ERROR", "message": "Icarus Verilog (iverilog) not found in runtime environment."}
+        except Exception as e:
+            return {"status": "ERROR", "message": str(e)}
 
         ep_passes = sum(1 for l in out_lines if l.startswith("PASS"))
         ep_checks = len(out_lines)
