@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#090d16">
+<title>THANA-RTL Verifier PRO — Mobile EDA Suite</title>
+<style>
+  :root {
+    --bg: #090d16;
+    --card: #111827;
+    --card-border: #1f2937;
+    --primary: #0ea5e9;
+    --primary-hover: #0284c7;
+    --accent: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --code-bg: #030712;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { background: var(--bg); color: var(--text); margin: 0; padding: 12px; line-height: 1.5; }
+  .header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: linear-gradient(135deg, #0f172a, #1e1b4b); border: 1px solid #312e81; border-radius: 14px; margin-bottom: 14px; }
+  .header h1 { margin: 0; font-size: 1.15rem; color: #38bdf8; display: flex; align-items: center; gap: 8px; }
+  .badge { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid #059669; padding: 3px 8px; border-radius: 20px; font-size: 0.72rem; font-weight: bold; }
+  .card { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .card-title { font-size: 0.95rem; font-weight: bold; color: #e2e8f0; margin: 0 0 10px 0; display: flex; justify-content: space-between; align-items: center; }
+  select, textarea, input { width: 100%; background: var(--code-bg); color: #e2e8f0; border: 1px solid #374151; border-radius: 10px; padding: 10px; font-size: 0.88rem; margin-bottom: 10px; }
+  textarea { font-family: monospace; direction: ltr; text-align: left; min-height: 140px; resize: vertical; }
+  .controls-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 0.92rem; font-weight: bold; cursor: pointer; transition: 0.2s; display: flex; justify-content: center; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:active { background: var(--primary-hover); transform: scale(0.98); }
+  .btn-secondary { background: #1e293b; color: #38bdf8; border: 1px solid #334155; }
+  .btn-success { background: #059669; color: #fff; }
+  .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .metric-box { background: var(--code-bg); border: 1px solid #1f2937; border-radius: 10px; padding: 10px; text-align: center; }
+  .metric-val { font-size: 1.25rem; font-weight: 800; color: var(--accent); display: block; }
+  .metric-lbl { font-size: 0.75rem; color: var(--muted); }
+  canvas { width: 100%; height: 190px; background: var(--code-bg); border: 1px solid #1f2937; border-radius: 10px; display: block; }
+  .log-box { background: var(--code-bg); border: 1px solid #1f2937; border-radius: 10px; padding: 10px; font-family: monospace; font-size: 0.78rem; direction: ltr; text-align: left; max-height: 220px; overflow-y: auto; color: #cbd5e1; }
+  .pass { color: #34d399; }
+  .fail { color: #f87171; }
+  .info { color: #38bdf8; }
+  .q-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; font-family: monospace; font-size: 0.72rem; direction: ltr; text-align: center; }
+  .q-cell { background: #0f172a; padding: 6px 2px; border-radius: 6px; border: 1px solid #1e293b; }
+  .footer { text-align: center; font-size: 0.75rem; color: var(--muted); margin-top: 16px; padding-bottom: 12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>⚡ THANA-RTL Verifier PRO</h1>
+    <div style="font-size:0.75rem; color:#94a3b8;">White-Box VCD RL & Reversible IC Engine</div>
+  </div>
+  <span class="badge">OFFLINE ENGINE</span>
+</div>
+
+<div class="card">
+  <div class="card-title">1. اختيار الدائرة الرقمية (Target RTL Design)</div>
+  <select id="challengeSelect" onchange="loadChallenge()">
+    <option value="alu">التحدي 1: IC-THANA 4-Bit Reversible ALU (Cuccaro + XY4)</option>
+    <option value="fsm">التحدي 2: Deep 6-Stage FSM Lock (Auto-Reset Trap)</option>
+    <option value="riscv">التحدي 3: RISC-V Multi-Op ALU + Data Hazard Detector</option>
+    <option value="custom">التحدي 4: محرر Verilog مخصص (Custom RTL Sandbox)</option>
+  </select>
+  <textarea id="rtlEditor" spellcheck="false"></textarea>
+  
+  <div class="controls-row">
+    <div>
+      <label style="font-size:0.75rem; color:#9ca3af;">جولات التعلم المعزز (RL Episodes)</label>
+      <select id="episodesSelect" style="margin-bottom:0;">
+        <option value="5">5 جولات (فحص سريع)</option>
+        <option value="12" selected>12 جولة (تحقق قياسي)</option>
+        <option value="25">25 جولة (اختبار ضغط عميق)</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-size:0.75rem; color:#9ca3af;">استراتيجية التحفيز (Stimulus)</label>
+      <select id="strategySelect" style="margin-bottom:0;">
+        <option value="rl" selected>White-Box VCD RL (تلقائي ذكي)</option>
+        <option value="fuzz">Constrained Random Fuzzing</option>
+      </select>
+    </div>
+  </div>
+
+  <button class="btn btn-primary" onclick="runVerification()">▶ تشغيل التحقق وتوليد الموجات (.VCD)</button>
+</div>
+
+<div class="card" id="resultsCard" style="display:none;">
+  <div class="card-title">
+    <span>2. مؤشرات الأداء والتغطية (Verification Telemetry)</span>
+    <span id="execTime" style="font-size:0.75rem; color:#38bdf8;">0 ms</span>
+  </div>
+  <div class="metrics">
+    <div class="metric-box">
+      <span class="metric-val" id="mAccuracy">100%</span>
+      <span class="metric-lbl">الدقة المنطقية (Functional Pass)</span>
+    </div>
+    <div class="metric-box">
+      <span class="metric-val" id="mToggles">0</span>
+      <span class="metric-lbl">نبضات الإشارة (VCD Toggles)</span>
+    </div>
+    <div class="metric-box">
+      <span class="metric-val" id="mCoverage">0%</span>
+      <span class="metric-lbl">تغطية المسارات الحرجة (Coverage)</span>
+    </div>
+    <div class="metric-box">
+      <span class="metric-val" id="mVcdSize">0 KB</span>
+      <span class="metric-lbl">حجم ملف الموجات المُولّد</span>
+    </div>
+  </div>
+
+  <div class="controls-row" style="margin-top:10px; margin-bottom:0;">
+    <button class="btn btn-success" onclick="downloadVCD()">⬇ تحميل ملف waves.vcd</button>
+    <button class="btn btn-secondary" onclick="downloadReport()">📄 تصدير تقرير JSON</button>
+  </div>
+</div>
+
+<div class="card" id="waveCard" style="display:none;">
+  <div class="card-title">3. راسم الموجات الرقمية (Live VCD Waveform Viewer)</div>
+  <canvas id="waveCanvas" width="600" height="190"></canvas>
+  <div style="font-size:0.72rem; color:#9ca3af; margin-top:6px; text-align:center;">
+    الإشارات المعروضة: clk | rst_n | phase_ctrl[1:0] | shielded_bus[4:0] | sum_out[3:0]
+  </div>
+</div>
+
+<div class="card" id="rlCard" style="display:none;">
+  <div class="card-title">4. مصفوفة تعلم الوكيل (RL Agent Q-Table)</div>
+  <div class="q-grid" id="qTableGrid"></div>
+</div>
+
+<div class="card" id="logCard" style="display:none;">
+  <div class="card-title">5. سجل المحاكاة الفيزيائية (Simulation Console Log)</div>
+  <div class="log-box" id="consoleLog"></div>
+</div>
+
+<div class="footer">
+  THANA-RTL Mobile PRO v2.0 | Architected by Mohamed Alaa El-Din Ali
+</div>
+
+<script>
+const CHALLENGES = {
+  alu: `module thana_reversible_alu (
+    input  wire       clk, rst_n, cin,
+    input  wire [3:0] a_in, b_in,
+    output reg  [3:0] sum_out,
+    output reg        cout_out,
+    output wire [3:0] restored_a
+);
+    // Cuccaro MAJ/UMA Reversible Network + 4-Phase XY4 Shielding
+    assign restored_a = a_in;
+    // 2-Stage Pipeline Latency | Target: 100% Zero-Erasure Verification
+endmodule`,
+  fsm: `module deep_fsm_lock (
+    input  wire       clk, rst_n,
+    input  wire [3:0] key_in,
+    output reg  [2:0] state,
+    output reg        unlocked
+);
+    // 6-State Sequential Lock: S0 -> S1(0xA) -> S2(0x5) -> S3(0xF) -> S4(0x3) -> S5(UNLOCK)
+    // Any wrong key resets state to S0 immediately!
+endmodule`,
+  riscv: `module riscv_alu_hazard (
+    input  wire        clk, rst_n,
+    input  wire [2:0]  funct3,
+    input  wire [3:0]  rs1, rs2,
+    input  wire [4:0]  rd_prev, rs1_addr,
+    output reg  [4:0]  alu_result,
+    output reg         stall_hazard
+);
+    // Supports ADD, SUB, XOR, OR, AND + RAW Data Hazard Detection
+endmodule`,
+  custom: `module custom_user_rtl (
+    input  wire       clk, rst_n,
+    input  wire [7:0] data_in,
+    output reg  [7:0] data_out
+);
+    // Write or paste any Verilog module here to run White-Box VCD RL analysis
+    always @(posedge clk or negedge rst_n)
+        if (!rst_n) data_out <= 8'h00;
+        else data_out <= data_in ^ 8'h5A;
+endmodule`
+};
+
+let latestVCDContent = "";
+let latestAuditReport = null;
+
+function loadChallenge() {
+  const val = document.getElementById("challengeSelect").value;
+  document.getElementById("rtlEditor").value = CHALLENGES[val];
+}
+
+function runVerification() {
+  const t0 = performance.now();
+  const challenge = document.getElementById("challengeSelect").value;
+  const episodes = parseInt(document.getElementById("episodesSelect").value);
+  const mode = document.getElementById("strategySelect").value;
+
+  let qTable = Array.from({length: 4}, () => [0, 0, 0, 0]);
+  let state = 0;
+  let totalPasses = 0;
+  let totalChecks = 0;
+  let totalToggles = 0;
+  let vcdLines = [
+    "$date " + new Date().toUTCString() + " $end",
+    "$version THANA-RTL Mobile PRO v2.0 $end",
+    "$timescale 1ns $end",
+    "$scope module tb_thana_top $end",
+    "$var wire 1 ! clk $end",
+    "$var wire 1 \" rst_n $end",
+    "$var wire 2 # phase_ctrl [1:0] $end",
+    "$var wire 5 $ shielded_bus [4:0] $end",
+    "$var wire 4 % sum_out [3:0] $end",
+    "$var wire 4 & restored_a [3:0] $end",
+    "$upscope $end",
