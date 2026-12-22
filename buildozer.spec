@@ -1,14 +1,24 @@
 import os
 import random
-import time
+import threading
 from flask import Flask, render_template_string, jsonify
+from kivy.app import App
+from kivy.uix.label import Label
+from kivy.clock import Clock
+
+try:
+    from jnius import autoclass
+    from android.runnable import run_on_ui_thread
+    ANDROID = True
+except ImportError:
+    ANDROID = False
 
 app = Flask(__name__)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WORK_DIR = os.path.join(BASE_DIR, "sim_workspace")
 os.makedirs(WORK_DIR, exist_ok=True)
 
-# --- 1. Cycle-Accurate THANA Reversible ALU & Real VCD Waveform Generator ---
+
 class ThanaALUSimulator:
     def __init__(self, vcd_path):
         self.vcd_path = vcd_path
@@ -38,9 +48,16 @@ class ThanaALUSimulator:
             "$enddefinitions $end",
             "#0",
             "$dumpvars",
-            "0!", "0\"", "0#",
-            "b0000 $", "b0000 %", "b0000 &",
-            "0'", "b0000 (", "b00 )", "b00000 *",
+            "0!",
+            "0\"",
+            "0#",
+            "b0000 $",
+            "b0000 %",
+            "b0000 &",
+            "0'",
+            "b0000 (",
+            "b00 )",
+            "b00000 *",
             "$end"
         ])
 
@@ -58,13 +75,11 @@ class ThanaALUSimulator:
         out_reg = 0
         results = []
 
-        # Release reset
         self.time_ns += 10
         self.vcd_lines.append(f"#{self.time_ns}")
         self._record('"', 1)
 
         for (a_in, b_in, cin) in vectors:
-            # Cuccaro MAJ & UMA Combinational Logic
             carry = [cin, 0, 0, 0, 0]
             rev_sum = 0
             for i in range(4):
@@ -78,7 +93,6 @@ class ThanaALUSimulator:
             raw_res = (carry[4] << 4) | rev_sum
             restored_a = a_in
 
-            # Apply inputs at negedge
             self.time_ns += 5
             self.vcd_lines.append(f"#{self.time_ns}")
             self._record('!', 0)
@@ -87,13 +101,11 @@ class ThanaALUSimulator:
             self._record('%', b_in, True, 4)
             self._record('(', restored_a, True, 4)
 
-            # 2-Stage XY4 Pipeline Execution (2 posedges)
             for _ in range(2):
                 self.time_ns += 5
                 self.vcd_lines.append(f"#{self.time_ns}")
                 self._record('!', 1)
 
-                # Decode previous shielded_bus
                 if phase_ctrl == 1:
                     out_reg = shielded_bus ^ 0b10101
                 elif phase_ctrl == 2:
@@ -103,7 +115,6 @@ class ThanaALUSimulator:
                 else:
                     out_reg = shielded_bus
 
-                # Encode current raw_res
                 if phase_ctrl == 0:
                     shielded_bus = raw_res ^ 0b10101
                 elif phase_ctrl == 1:
@@ -135,7 +146,7 @@ class ThanaALUSimulator:
 
         return results, self.toggles
 
-# --- 2. Lightweight White-Box VCD RL Agent ---
+
 class LightweightRLVerifier:
     def __init__(self):
         self.q_table = [[0.0 for _ in range(4)] for _ in range(4)]
@@ -165,7 +176,9 @@ class LightweightRLVerifier:
         self.q_table[self.state][action] += self.alpha * (reward + self.gamma * best_next - self.q_table[self.state][action])
         self.state = next_state
 
+
 rl_agent = LightweightRLVerifier()
+
 
 def run_verification_cycle(episodes=5):
     vcd_file = os.path.join(WORK_DIR, "waves.vcd")
@@ -203,10 +216,11 @@ def run_verification_cycle(episodes=5):
         "status": "SUCCESS",
         "vcd_generated": os.path.exists(vcd_file),
         "vcd_size_bytes": os.path.getsize(vcd_file) if os.path.exists(vcd_file) else 0,
-        "accuracy": f"{(total_passes/max(1, total_checks))*100:.1f}%",
+        "accuracy": f"{(total_passes / max(1, total_checks)) * 100:.1f}%",
         "peak_toggles": max_toggles,
         "episodes": logs
     }
+
 
 HTML_UI = """<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -260,6 +274,7 @@ async function runTest() {
 </script>
 </body>
 </html>"""
+
 
 @app.route("/")
 def index():
