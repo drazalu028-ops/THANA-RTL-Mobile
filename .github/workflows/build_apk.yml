@@ -20,18 +20,20 @@ jobs:
       - name: Install Buildozer & System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake wget
+          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
           pip install --upgrade pip
           pip install buildozer cython==0.29.36 virtualenv
 
-      - name: Fetch Prebuilt ARM64 Icarus Verilog Binaries
+      - name: Fetch Prebuilt ARM64 Icarus Verilog via APT
         run: |
+          sudo dpkg --add-architecture arm64
+          sudo sed -i 's/^deb /deb [arch=amd64] /g' /etc/apt/sources.list
+          echo "deb [arch=arm64] http://ubuntu.com jammy main universe" | sudo tee -a /etc/apt/sources.list
+          sudo apt-get update
           mkdir -p arm64_pkg libs/arm64-v8a
           cd arm64_pkg
-          PORTS_HOST="https://ubuntu.com"
-          PKG_PATH="ubuntu-ports/pool/universe/i/iverilog/iverilog_11.0-1.1build1_arm64.deb"
-          wget -q "http://${PORTS_HOST}/${PKG_PATH}" -O iverilog.deb
-          dpkg-deb -x iverilog.deb extracted/
+          apt-get download iverilog:arm64
+          dpkg-deb -x iverilog_*.deb extracted/
           cp extracted/usr/bin/iverilog ../libs/arm64-v8a/libiverilog.so
           cp extracted/usr/bin/vvp ../libs/arm64-v8a/libvvp.so
           cd ..
