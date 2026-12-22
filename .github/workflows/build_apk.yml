@@ -17,14 +17,14 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Buildozer & System Dependencies
+      - name: Install Buildozer & Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo6 cmake libffi-dev libssl-dev automake
           pip install --upgrade pip
           pip install buildozer cython==0.29.36 virtualenv
 
-      - name: Fetch Prebuilt ARM64 Icarus Verilog via APT
+      - name: Fetch Prebuilt ARM64 Icarus Verilog
         run: |
           sudo dpkg --add-architecture arm64
           sudo sed -i 's/^deb /deb [arch=amd64] /g' /etc/apt/sources.list
@@ -96,7 +96,7 @@ jobs:
           source.dir = .
           source.include_exts = py,png,jpg,kv,atlas,v,so
           version = 1.0
-          requirements = python3,kivy,flask,numpy,pyjnius
+          requirements = python3,kivy,flask,werkzeug,jinja2,itsdangerous,click,markupsafe
           orientation = portrait
           android.permissions = INTERNET
           android.api = 33
@@ -104,6 +104,7 @@ jobs:
           android.ndk = 25b
           android.archs = arm64-v8a
           android.add_libs_arm64_v8a = libs/arm64-v8a/*.so
+          android.accept_sdk_license = True
           android.allow_backup = True
           [buildozer]
           log_level = 2
@@ -112,7 +113,7 @@ jobs:
 
       - name: Build Android APK
         run: |
-          yes | buildozer -v android debug
+          buildozer -v android debug
 
       - name: Upload THANA-RTL APK Artifact
         uses: actions/upload-artifact@v4
